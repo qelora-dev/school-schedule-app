@@ -1,30 +1,35 @@
-
 name: Build Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install system dependencies
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk \
-            build-essential autoconf automake libtool pkg-config \
-            zlib1g-dev libncurses5-dev libncursesw5-dev cmake \
-            libffi-dev libssl-dev libltdl-dev
+          sudo apt-get install -y \
+            git zip unzip \
+            openjdk-17-jdk \
+            build-essential \
+            autoconf automake libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev \
+            cmake libffi-dev libssl-dev libltdl-dev
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -34,20 +39,33 @@ jobs:
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install "Cython==0.29.37" "buildozer==1.5.0"
 
-      - name: Extract project archive
+      - name: Extract project
         run: |
           unzip -o school_schedule_app_source_v1.0.0.zip -d source
-          find source -name buildozer.spec -print -quit | grep .
-
-      - name: Prepare source
-        run: |
-          SRC=$(dirname "$(find source -name buildozer.spec -print -quit)")
+          SPEC=$(find source -name buildozer.spec -print -quit)
+          if [ -z "$SPEC" ]; then
+            echo "ERROR: buildozer.spec not found"
+            exit 1
+          fi
+          SRC=$(dirname "$SPEC")
           cp -a "$SRC/." .
+          ls -la
 
       - name: Build APK
-        run: buildozer android debug --verbose
+        run: |
+          set -o pipefail
+          buildozer android debug --verbose 2>&1 | tee buildozer.log
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: buildozer.log
+          if-no-files-found: warn
 
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: school-schedule-apk
