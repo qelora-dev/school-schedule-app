@@ -22,10 +22,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git zip unzip \
-            openjdk-17-jdk \
-            build-essential \
-            autoconf automake libtool pkg-config \
+            git zip unzip openjdk-17-jdk \
+            build-essential autoconf automake libtool pkg-config \
             zlib1g-dev libncurses5-dev libncursesw5-dev \
             cmake libffi-dev libssl-dev libltdl-dev
 
@@ -43,13 +41,38 @@ jobs:
         run: |
           unzip -o school_schedule_app_source_v1.0.0.zip -d source
           SPEC=$(find source -name buildozer.spec -print -quit)
-          if [ -z "$SPEC" ]; then
-            echo "ERROR: buildozer.spec not found"
-            exit 1
-          fi
+          test -n "$SPEC"
           SRC=$(dirname "$SPEC")
           cp -a "$SRC/." .
-          ls -la
+
+      - name: Fix Android API
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("buildozer.spec")
+          text = path.read_text()
+
+          for key in ("android.minapi", "android.ndk_api"):
+              pattern = re.compile(
+                  rf"(?m)^\s*{re.escape(key)}\s*=.*$"
+              )
+              if pattern.search(text):
+                  text = pattern.sub(f"{key} = 24", text, count=1)
+              else:
+                  text = text.replace(
+                      "[app]",
+                      f"[app]\n{key} = 24",
+                      1
+                  )
+
+          path.write_text(text)
+          print("Android API settings:")
+          for line in text.splitlines():
+              if "android.minapi" in line or "android.ndk_api" in line:
+                  print(line)
+          PY
 
       - name: Build APK
         run: |
